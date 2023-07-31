@@ -1,0 +1,11 @@
+Package: usermgr
+Version: 0.1.2-1
+Section: admin
+Priority: standard
+Architecture: phoenix
+Requires: libsystem
+Essential: yes
+Maintainer: JackMacWindows <jackmacwindowslinux@gmail.com>
+Description: user account manager
+ Manager service to handle user accounts, including
+ login, passwords, creation, and deletion.
