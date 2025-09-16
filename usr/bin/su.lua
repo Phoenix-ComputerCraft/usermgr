@@ -1,9 +1,12 @@
+coroutine.yield("syscall", "debug_enable", nil, false)
+
 local usermgr = require "usermgr"
 local ipc = require "system.ipc"
 local process = require "system.process"
 local terminal = require "system.terminal"
 local util = require "system.util"
 
+if not terminal.istty() then return false end
 local args = assert(util.argparse({
     [""] = {
         stopProcessingOnPositionalArgument = true

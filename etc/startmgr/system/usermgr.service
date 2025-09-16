@@ -5,6 +5,6 @@ service.restart = "always"
 service.restartTime = 0
 
 function start()
-    service.pid[1] = process.start("/usr/libexec/usermgr")
+    service.pid[1] = process.startbg("/usr/libexec/usermgr")
     return true
 end

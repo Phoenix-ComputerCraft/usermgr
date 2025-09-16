@@ -1,9 +1,13 @@
+coroutine.yield("syscall", "debug_enable", nil, false)
+
 local usermgr = require "usermgr"
 local process = require "system.process"
 local terminal = require "system.terminal"
 local util = require "system.util"
 
+if not terminal.istty() then return false end
 local uid, caller = process.getuser()
+caller = caller or uid
 if uid ~= "root" then error("This program must be run as root. Make sure the setuser bit is set.") end
 local args = assert(util.argparse({
     a = false, all = "@a",

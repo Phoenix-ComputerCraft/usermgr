@@ -1,3 +1,5 @@
+coroutine.yield("syscall", "debug_enable", nil, false)
+
 local ipc = require "system.ipc"
 local log = require "system.log"
 local base64 = require "system.serialization".base64

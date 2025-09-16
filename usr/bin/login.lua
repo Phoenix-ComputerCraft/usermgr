@@ -1,9 +1,12 @@
+coroutine.yield("syscall", "debug_enable", nil, false)
+
 local usermgr = require "usermgr"
 local ipc = require "system.ipc"
 local process = require "system.process"
 local terminal = require "system.terminal"
 local util = require "system.util"
 
+if not terminal.istty() then return false end
 print()
 while ipc.lookup("usermgr") == nil do util.sleep(0.1) end
 if process.getuser() ~= "root" then error("This program must be run as root. Make sure the setuser bit is set.") end
