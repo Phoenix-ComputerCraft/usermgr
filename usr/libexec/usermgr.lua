@@ -51,6 +51,7 @@ local function reload()
                 hashType = hashTypes[pass[1]],
                 salt = pass[2] and base64.decode(pass[2]),
                 password = pass[3] and base64.decode(pass[3]),
+                iterations = pass[4] and tonumber(pass[4]),
                 lastChange = tonumber(parts[3]),
                 nextChange = tonumber(parts[4]),
                 expirationTime = tonumber(parts[5]),
@@ -78,7 +79,7 @@ local function save()
     for k, v in pairs(database) do
         local pass
         if type(v.password.hashType) == "string" then pass = rhashTypes[v.password.hashType]
-        else pass = "$" .. rhashTypes[v.password.hashType] .. "$" .. base64.encode(v.password.salt) .. "$" .. base64.encode(v.password.password) end
+        else pass = "$" .. rhashTypes[v.password.hashType] .. "$" .. base64.encode(v.password.salt) .. "$" .. base64.encode(v.password.password) .. (v.password.iterations and ("$" .. v.password.iterations) or "") end
         passwd:write(("%s:x:::%s:%s:%s\n"):format(k, v.fullName or "", v.home or "", v.shell or ""))
         shadow:write(("%s:%s:%d:%s:%s:%s:%s:%s:\n"):format(k, pass, v.password.lastChange, v.password.nextChange or "", v.password.expirationTime or "", v.password.expirationWarning or "", v.password.lockTime or "", v.password.expirationDate or ""))
     end
@@ -130,7 +131,7 @@ util.addEventListener("remote_event", function(event, param)
             end
         end
         local str = param.data.password .. user.password.salt
-        for _ = 1, hashCycleCount do str = user.password.hashType(str) end
+        for _ = 1, user.password.iterations or hashCycleCount do str = user.password.hashType(str) end
         if str == user.password.password then
             ipc.sendEvent(param.sender, "usermgr.response.authenticate", {result = true, message = message})
         else
@@ -185,7 +186,16 @@ util.addEventListener("remote_event", function(event, param)
             for _ = 1, 16 do salt = salt .. string.char(math.random(0, 255)) end
             local str = param.data.password .. salt
             user.password.hashType = sha.sha256
-            for _ = 1, hashCycleCount do str = user.password.hashType(str) end
+            local iter
+            local start = os.time()
+            for i = 1, hashCycleCount do
+                str = user.password.hashType(str)
+                if i % 250 == 0 and os.time() - start >= 4 then
+                    iter = i
+                    break
+                end
+            end
+            user.password.iterations = iter
             user.password.salt = salt
             user.password.password = str
         end
@@ -257,7 +267,16 @@ util.addEventListener("remote_event", function(event, param)
             for _ = 1, 16 do salt = salt .. string.char(math.random(0, 255)) end
             local str = param.data.password .. salt
             user.password.hashType = sha.sha256
-            for _ = 1, hashCycleCount do str = user.password.hashType(str) end
+            local iter
+            local start = os.time()
+            for i = 1, hashCycleCount do
+                str = user.password.hashType(str)
+                if i % 250 == 0 and os.time() - start >= 4 then
+                    iter = i
+                    break
+                end
+            end
+            user.password.iterations = iter
             user.password.salt = salt
             user.password.password = str
             user.password.lastChange = math.floor(os.time() / 86400)
