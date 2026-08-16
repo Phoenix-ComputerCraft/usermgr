@@ -6,6 +6,7 @@
 local expect = require "system.expect"
 local ipc = require "system.ipc"
 local process = require "system.process"
+local util = require "system.util"
 
 local usermgr = {}
 
@@ -32,6 +33,39 @@ function usermgr.authenticate(user, password)
     if process.getuser() ~= "root" then error("Permission denied", 2) end
     local res = request("authenticate", {user = user, password = password})
     return res.result or false, res.error or res.message
+end
+
+--- Runs a process as another user after authentication.
+-- This is intended to be a safer alternative to sudo+setuser.
+-- @tparam string user The user to authenticate
+-- @tparam string password The password for the user
+-- @tparam string executable The absolute path to the program to run
+-- @tparam[opt] {stdin=number|string|TTY|nil,stdout=number|string|TTY|nil,stderr=number|string|TTY|nil,env=table|nil,dir=string|nil,setuser=string|nil,arguments=[string],takestdio=boolean|nil} options Options to set on the new process before execution. Pass `"pipe"` as a TTY to create a new pipe.
+-- @treturn[1] number The PID of the new process
+-- @treturn[1] {stdin=table|nil,stdout=table|nil,stderr=table|nil} A table containing handles to any created pipes
+-- @treturn[2] nil If authentication failed.
+-- @treturn[2] string An error message explaining the failure
+function usermgr.runElevated(user, password, executable, options)
+    expect(1, user, "string")
+    expect(2, password, "string")
+    expect(3, executable, "string")
+    local data = {user = user, password = password, executable = executable}
+    if expect(4, options, "table", "nil") then
+        data.stdin = expect.field(options, "stdin", "number", "string", "TTY", "nil")
+        data.stdout = expect.field(options, "stdout", "number", "string", "TTY", "nil")
+        data.stderr = expect.field(options, "stderr", "number", "string", "TTY", "nil")
+        data.env = expect.field(options, "env", "table", "nil")
+        data.dir = expect.field(options, "dir", "string", "nil")
+        data.setuser = expect.field(options, "setuser", "string", "nil")
+        expect.field(data, "takestdio", "boolean", "nil")
+    end
+    local res = request("runElevated", data)
+    if not res.result then return nil, res.error end
+    for _ = 1, 5 do
+        if pcall(process.acceptchild, res.pid, options.takestdio) then break end
+        util.sleep(0.05)
+    end
+    return res.pid, res
 end
 
 --- Returns a table with information about a user.

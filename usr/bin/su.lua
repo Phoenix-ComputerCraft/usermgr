@@ -14,23 +14,27 @@ local args = assert(util.argparse({
     s = true, shell = "@s"
 }, ...))
 local shell = args.s or args.shell
-local user = args[1] or "root"
+local user = table.remove(args, 1) or "root"
 io.stdout:write("Password: ")
 terminal.termctl({echo = false})
 local pass = io.stdin:read()
 terminal.termctl({echo = true})
 print()
-local ok, msg = usermgr.authenticate(user, pass)
-if msg then print(msg) end
-if ok then
-    local data = usermgr.getUserInfo(user)
-    local pid = process.fork(function()
-        process.setuser(user)
-        if data and data.home then process.getenv().HOME = data.home process.chdir(data.home) end
-        if shell then process.exec(shell, table.unpack(args, 2))
-        elseif data and data.shell then process.exec(data.shell, table.unpack(args, 2))
-        else process.exec("/bin/sh", table.unpack(args, 2)) end
-    end)
+local data = usermgr.getUserInfo(user)
+local options = {arguments = args, setuser = user ~= "root" and user or nil, takestdio = true}
+local executable
+if shell then executable = shell
+elseif data and data.shell then executable = data.shell
+else executable = "/bin/sh" end
+if data and data.home then
+    options.env = {HOME = data.home}
+    options.dir = data.home
+end
+local pid, msg = usermgr.runElevated(user, pass, executable, options)
+if pid then
     for _, v in pairs(ipc.signal) do ipc.sigaction(v, function() ipc.kill(pid, v) end) end
     repeat local event, param = coroutine.yield() until event == "process_complete" and param.id == pid
-else print("su: Sorry") end
+else
+    if msg then print(msg) end
+    print("su: Sorry")
+end

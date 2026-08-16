@@ -30,8 +30,7 @@ local args = assert(util.argparse({
     h = false, help = "@h"
 }, ...))
 
-local uid, caller = process.getuser()
-if uid ~= "root" then error("This program must be run as root. Make sure the setuser bit is set.") end
+local caller = process.getuser()
 
 if not args[1] or args.h then
     print(":help")
@@ -45,15 +44,34 @@ terminal.termctl({echo = false})
 local pass = io.stdin:read()
 terminal.termctl({echo = true})
 print()
-local ok, msg = usermgr.authenticate(caller, pass)
-if msg then print(msg) end
-if ok then
-    local data = usermgr.getUserInfo(user)
-    local pid = process.fork(function()
-        process.setuser(user)
-        if data and data.home then process.getenv().HOME = data.home process.chdir(data.home) end
-        process.execp(table.unpack(args))
-    end)
+local command = table.remove(args, 1)
+local path = util.syscall.getenv().PATH
+local executable
+if command:find "/" or type(path) ~= "string" then
+    executable = command
+else
+    for dir in path:gmatch "[^:]+" do
+        local p = util.syscall.combine(dir, command)
+        local s = util.syscall.stat(p)
+        if not s then
+            p = util.syscall.combine(dir, command .. ".lua")
+            s = util.syscall.stat(p)
+        end
+        if s and s.type ~= "directory" then executable = p break end
+    end
+end
+if not executable then error(command .. ": No such file") end
+local options = {arguments = args, setuser = user ~= "root" and user or nil, takestdio = true}
+local data = usermgr.getUserInfo(user)
+if data and data.home then
+    options.env = {HOME = data.home}
+    options.dir = data.home
+end
+local pid, msg = usermgr.runElevated(caller, pass, executable, options)
+if pid then
     for _, v in pairs(ipc.signal) do ipc.sigaction(v, function() ipc.kill(pid, v) end) end
     repeat local event, param = coroutine.yield() until event == "process_complete" and param.id == pid
-else print("sudo: Sorry") end
+else
+    if msg then print(msg) end
+    print("sudo: Sorry")
+end
